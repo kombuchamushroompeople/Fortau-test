@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>포르타우 (FORTAU) - 라스트블룸 라운지</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* 커스텀 스타일 및 오로킨/포르낙스 테마 */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #1c1926 0%, #0d0b12 100%);
+            color: #e2e0e8;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-display {
+            font-family: 'Cinzel', serif;
+        }
+        .gold-gradient {
+            background: linear-gradient(135deg, #f3e5ab 0%, #d4af37 50%, #aa7c11 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 0 15px rgba(212, 175, 55, 0.15);
+        }
+        /* 슬롯 하이라이트 애니메이션 */
+        @keyframes pulse-7 {
+            0%, 100% { box-shadow: 0 0 15px #fbbf24, inset 0 0 12px #fbbf24; border-color: #fde68a; }
+            50% { box-shadow: 0 0 28px #f59e0b, inset 0 0 20px #f59e0b; border-color: #ffffff; }
+        }
+        @keyframes pulse-4 {
+            0%, 100% { box-shadow: 0 0 10px #38bdf8, inset 0 0 8px #38bdf8; border-color: #7dd3fc; }
+            50% { box-shadow: 0 0 18px #0284c7, inset 0 0 12px #0284c7; border-color: #bae6fd; }
+        }
+        /* 13칸 단일 줄 고정 그리드 */
+        .board-single-row {
+            display: grid;
+            grid-template-columns: repeat(13, minmax(0, 1fr));
+        }
+        .slot-highlight-7 {
+            animation: pulse-7 1.5s infinite;
+            background: rgba(245, 158, 11, 0.25) !important;
+        }
+        .slot-highlight-4 {
+            animation: pulse-4 1.8s infinite;
+            background: rgba(56, 189, 248, 0.18) !important;
+        }
+        .slot-highlight-2 {
+            border-color: #a8a29e !important;
+            background: rgba(168, 162, 158, 0.15) !important;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+        }
+        .slot-highlight-steal {
+            border-color: #f43f5e !important;
+            background: rgba(244, 63, 94, 0.25) !important;
+            box-shadow: 0 0 18px rgba(244, 63, 94, 0.7);
+        }
+        /* 카드 호버 및 선택 효과 */
+        .hand-card {
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .hand-card:hover:not(.disabled-card) {
+            transform: translateY(-10px);
+        }
+        .hand-card.selected {
+            transform: translateY(-16px) scale(1.05);
+            box-shadow: 0 0 25px rgba(251, 191, 36, 0.8);
+            border-color: #fbbf24;
+        }
+        /* 스크롤바 숨김 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 플로팅 점수 팝업 */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(0.8); }
+            50% { opacity: 1; transform: translateY(-25px) scale(1.15); }
+            100% { opacity: 0; transform: translateY(-45px) scale(1); }
+        }
+        .score-popup {
+            animation: floatUp 1.2s ease-out forwards;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-3 sm:p-6">
+
+    <!-- 상단 헤더 & 점수판 -->
+    <header class="max-w-6xl w-full mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-900/70 backdrop-blur-md border border-amber-500/30 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-600 to-yellow-300 flex items-center justify-center text-slate-950 font-display font-bold text-xl shadow-lg">
+                F
+            </div>
+            <div>
+                <h1 class="font-display text-xl sm:text-2xl font-bold gold-gradient tracking-wider">FORTAU</h1>
+                <p class="text-xs text-slate-400">포르낙스 · 라스트블룸 라운지</p>
+            </div>
+        </div>
+
+        <!-- 점수 및 턴 표시 -->
+        <div class="flex items-center gap-4 sm:gap-8 bg-slate-950/80 px-5 py-2.5 rounded-xl border border-slate-800">
+            <!-- 플레이어 점수 -->
+            <div class="text-center">
+                <div class="text-xs text-amber-400 font-medium">텐노 (나)</div>
+                <div id="player-score" class="text-2xl sm:text-3xl font-bold text-white transition-all">0</div>
+            </div>
+
+            <!-- 중앙 턴 / 덱 상태 -->
+            <div class="flex flex-col items-center px-3 border-x border-slate-800">
+                <span id="turn-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 mb-1">
+                    내 턴
+                </span>
+                <div class="text-[11px] text-slate-400">남은 덱: <span id="deck-count" class="text-slate-200 font-bold">0</span>장</div>
+            </div>
+
+            <!-- AI 하우스 점수 -->
+            <div class="text-center">
+                <div class="text-xs text-rose-400 font-medium">하우스 (AI)</div>
+                <div id="ai-score" class="text-2xl sm:text-3xl font-bold text-white transition-all">0</div>
+            </div>
+        </div>
+
+        <!-- 유틸리티 버튼 -->
+        <div class="flex items-center gap-2">
+            <select id="ai-difficulty" onchange="resetGame()" class="bg-slate-800 text-xs sm:text-sm text-amber-200 border border-amber-500/30 rounded-xl px-3 py-2 focus:outline-none">
+                <option value="normal">AI: 일반 딜러</option>
+                <option value="hard" selected>AI: 숙련된 승부사</option>
+            </select>
+            <button onclick="toggleRulesModal(true)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm border border-slate-700 transition">
+                규칙 안내
+            </button>
+            <button onclick="resetGame()" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 text-xs sm:text-sm border border-amber-500/40 transition">
+                새 게임
+            </button>
+        </div>
+    </header>
+
+    <!-- 중앙 게임 보드 영역 -->
+    <main class="max-w-7xl w-full mx-auto my-4 flex-1 flex flex-col justify-center gap-4">
+        
+        <!-- AI 손패 (완전 공개) 및 상태 로그 -->
+        <div class="flex flex-col md:flex-row items-center justify-between gap-3 bg-slate-900/60 border border-rose-500/20 rounded-2xl p-3">
+            <!-- AI 카드 앞면 공개 표시 -->
+            <div class="flex items-center gap-3">
+                <div class="flex flex-col">
+                    <span class="text-xs font-bold text-rose-400">하우스 패 (공개)</span>
+                    <span class="text-[10px] text-slate-400">상대 패를 보고 7점 방어</span>
+                </div>
+                <div id="ai-hand" class="flex gap-2">
+                    <!-- JS로 앞면 카드 렌더링 -->
+                </div>
+            </div>
+
+            <!-- 실시간 게임 메시지 / 상태 안내 -->
+            <div id="status-banner" class="flex-1 text-center md:text-right text-xs sm:text-sm text-amber-200/90 bg-slate-950/70 px-4 py-2.5 rounded-xl border border-slate-800/80 w-full md:w-auto">
+                카드를 선택하면 배치 가능한 슬롯과 예상 점수가 빛납니다.
+            </div>
+        </div>
+
+        <!-- 13슬롯 메인 보드 (무조건 1줄 고정) -->
+        <div class="bg-slate-900/50 border border-amber-500/20 rounded-2xl p-2.5 sm:p-5 shadow-2xl backdrop-blur-sm">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3 px-1">
+                <span class="text-xs text-slate-400">포르타우 공용 보드 (A ~ K · 단일 13슬롯)</span>
+                <div class="flex items-center gap-3 text-[11px]">
+                    <span class="flex items-center gap-1 text-stone-300"><span class="w-2.5 h-2.5 rounded-full bg-stone-400 inline-block"></span> 2점 (외곽)</span>
+                    <span class="flex items-center gap-1 text-sky-300"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> 4점 (비대칭 사이)</span>
+                    <span class="flex items-center gap-1 text-amber-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> 7점 (정가운데)</span>
+                </div>
+            </div>
+
+            <!-- 13칸 단일 행 고정 그리드 (작은 화면에서는 가로 스크롤 허용) -->
+            <div class="overflow-x-auto pb-1">
+                <div id="board-grid" class="board-single-row gap-1 sm:gap-2 min-w-[680px]">
+                    <!-- JS에서 13개 슬롯 생성 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 13슬롯 메인 보드 -->
+        <div class="bg-slate-900/50 border border-amber-500/20 rounded-2xl p-3 sm:p-5 shadow-2xl backdrop-blur-sm">
+            <div class="flex justify-between items-center mb-3 px-1">
+                <span class="text-xs text-slate-400">포르타우 공용 보드 (A ~ K · 13슬롯)</span>
+                <div class="flex items-center gap-3 text-[11px]">
+                    <span class="flex items-center gap-1 text-stone-300"><span class="w-2.5 h-2.5 rounded-full bg-stone-400 inline-block"></span> 2점 (외곽)</span>
+                    <span class="flex items-center gap-1 text-sky-300"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> 4점 (비대칭 사이)</span>
+                    <span class="flex items-center gap-1 text-amber-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> 7점 (정가운데)</span>
+                </div>
+            </div>
+
+            <!-- 13칸 그리드 (모바일에서도 한눈에 보이도록 반응형 그리드 적용) -->
+            <div id="board-grid" class="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-13 gap-2 sm:gap-2.5">
+                <!-- JS에서 13개 슬롯 생성 -->
+            </div>
+        </div>
+
+        <!-- 플레이어 컨트롤 & 손패 영역 -->
+        <div class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-4 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-sm font-bold text-amber-300">내 손패</span>
+                    <span class="text-xs text-slate-400">(카드를 클릭해 선택 후 보드 슬롯 클릭)</span>
+                </div>
+
+                <!-- 액션 버튼들 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-swap-one" onclick="swapSelectedCard()" disabled
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600/30 text-indigo-200 border border-indigo-500/40 hover:bg-indigo-600/50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1.5">
+                        <span>🔄 선택 카드 교환 (-1점)</span>
+                        <span id="swap-count-badge" class="bg-indigo-950 px-1.5 py-0.5 rounded text-xs text-indigo-300">4회 남음</span>
+                    </button>
+
+                    <button id="btn-discard-all" onclick="discardAllHand()" disabled
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-rose-600/30 text-rose-200 border border-rose-500/40 hover:bg-rose-600/50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                        🗑️ 낼 카드 없음 (전체 버리기)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 플레이어 손패 컨테이너 -->
+            <div id="player-hand" class="flex flex-wrap justify-center sm:justify-start gap-3 sm:gap-4 min-h-[135px] items-center">
+                <!-- JS에서 플레이어 카드 렌더링 -->
+            </div>
+        </div>
+    </main>
+
+    <!-- 게임 종료 모달 -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border-2 border-amber-500/50 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl transform transition-all">
+            <div id="result-icon" class="text-5xl mb-3">🏆</div>
+            <h2 id="result-title" class="font-display text-2xl sm:text-3xl font-bold gold-gradient mb-2">VICTORY</h2>
+            <p id="result-desc" class="text-sm text-slate-300 mb-6">라스트블룸 라운지의 승자가 되었습니다!</p>
+            
+            <div class="grid grid-cols-2 gap-4 bg-slate-950/90 p-4 rounded-2xl border border-slate-800 mb-6">
+                <div>
+                    <div class="text-xs text-amber-400">텐노 (나)</div>
+                    <div id="final-player-score" class="text-3xl font-bold text-white mt-1">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-rose-400">하우스 (AI)</div>
+                    <div id="final-ai-score" class="text-3xl font-bold text-white mt-1">0</div>
+                </div>
+            </div>
+
+            <button onclick="resetGame()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-600 text-slate-950 font-bold text-base hover:brightness-110 transition shadow-lg">
+                한 판 더 플레이하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 규칙 안내 모달 -->
+    <div id="rules-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border border-amber-500/40 rounded-3xl max-w-lg w-full p-6 text-left shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <h3 class="text-lg font-bold text-amber-300">포르타우 (Fortau) 핵심 규칙</h3>
+                <button onclick="toggleRulesModal(false)" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+                <p><strong class="text-white">1. 승리 조건:</strong> 에이스(A)부터 킹(K)까지 13칸의 보드가 모두 채워졌을 때 총점이 높은 쪽이 승리합니다.</p>
+                <p><strong class="text-white">2. 점수 계산:</strong></p>
+                <ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm">
+                    <li><span class="text-stone-300 font-bold">2점:</span> 놓은 카드가 양쪽 카드 사이에 끼지 않은 경우 (양 끝단 혹은 한쪽만 카드가 있음).</li>
+                    <li><span class="text-sky-300 font-bold">4점:</span> 양쪽 가장 가까운 카드들 사이에 놓았지만, 좌우 거리가 서로 다를 때.</li>
+                    <li><span class="text-amber-300 font-bold">7점:</span> 양쪽 가장 가까운 카드들 사이에 놓았고, <strong>좌우 거리가 정확히 같을 때</strong>.</li>
+                </ul>
+                <p><strong class="text-white">3. 조커 특수 규칙:</strong> 조커는 아무 빈 슬롯에나 놓을 수 있습니다. 반대로 보드 위에 놓인 조커의 슬롯과 같은 등급 카드를 내면 점수를 얻는 대신 <strong>조커를 내 패로 뺏어옵니다.</strong></p>
+                <p><strong class="text-white">4. 패 교환 & 버리기:</strong></p>
+                <ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm">
+                    <li><strong>1장 교환 (-1점):</strong> 한 판에 최대 4회까지 내 점수를 1점 깎고 카드를 교체합니다. (방금 뽑은 카드는 그 턴에 재교환 불가)</li>
+                    <li><strong>전체 버리기:</strong> 낼 수 있는 카드가 전혀 없을 때 손패 4장을 모두 버리고 새로 뽑으며 턴을 넘깁니다.</li>
+                </ul>
+            </div>
+            <button onclick="toggleRulesModal(false)" class="mt-6 w-full py-2.5 rounded-xl bg-amber-600/30 border border-amber-500/50 text-amber-200 font-bold hover:bg-amber-600/50 transition">
+                이해했습니다
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           포르타우 (Fortau) 게임 상태 및 상수 정의
+           ========================================================================== */
+        const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+        const SUITS = [
+            { id: 'bloom', name: '블룸', symbol: '✿', color: 'text-emerald-400' },
+            { id: 'core', name: '코어', symbol: '❖', color: 'text-sky-400' },
+            { id: 'moon', name: '문', symbol: '☾', color: 'text-indigo-300' },
+            { id: 'sun', name: '선', symbol: '☀', color: 'text-amber-400' }
+        ];
+
+        let state = {
+            deck: [],
+            board: Array(13).fill(null), // null 또는 { rankIndex, isJoker, suit, owner }
+            playerHand: [],
+            aiHand: [],
+            playerScore: 0,
+            aiScore: 0,
+            turn: 'player', // 'player' | 'ai'
+            selectedCardIndex: null,
+            swapsRemaining: 4,
+            gameOver: false,
+            lastActionText: ''
+        };
+
+        /* ==========================================================================
+           덱 생성 및 초기화 로직
+           ========================================================================== */
+        function createDeck() {
+            const deck = [];
+            // 4문양 * 13등급 = 52장
+            for (let s = 0; s < SUITS.length; s++) {
+                for (let r = 0; r < RANKS.length; r++) {
+                    deck.push({
+                        id: `${SUITS[s].id}-${r}-${Math.random().toString(36).substr(2, 5)}`,
+                        rankIndex: r,
+                        rankLabel: RANKS[r],
+                        suit: SUITS[s],
+                        isJoker: false,
+                        justDrawn: false // 이번 턴에 교환으로 뽑았는지 여부
+                    });
+                }
+            }
+            // 조커 2장 추가 (워프레임 포르타우 표준 구성)
+            for (let j = 0; j < 2; j++) {
+                deck.push({
+                    id: `joker-${j}-${Math.random().toString(36).substr(2, 5)}`,
+                    rankIndex: -1,
+                    rankLabel: 'JOKER',
+                    suit: { id: 'joker', name: '조커', symbol: '★', color: 'text-amber-300' },
+                    isJoker: true,
+                    justDrawn: false
+                });
+            }
+            return shuffle(deck);
+        }
+
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function drawCard(isFromSwap = false) {
+            if (state.deck.length === 0) return null;
+            const card = state.deck.pop();
+            card.justDrawn = isFromSwap;
+            return card;
+        }
+
+        function resetGame() {
+            document.getElementById('game-over-modal').classList.add('hidden');
+            document.getElementById('game-over-modal').classList.remove('flex');
+
+            state.deck = createDeck();
+            state.board = Array(13).fill(null);
+            state.playerHand = [];
+            state.aiHand = [];
+            state.playerScore = 0;
+            state.aiScore = 0;
+            state.turn = 'player';
+            state.selectedCardIndex = null;
+            state.swapsRemaining = 4;
+            state.gameOver = false;
+
+            // 시작 시 보드 중앙 부근 혹은 무작위 슬롯에 초기 카드 1장 배치 (조커 제외)
+            let initialCardIdx = state.deck.findIndex(c => !c.isJoker);
+            const initialCard = state.deck.splice(initialCardIdx, 1)[0];
+            state.board[initialCard.rankIndex] = {
+                ...initialCard,
+                owner: 'neutral'
+            };
+
+            // 양 플레이어에게 4장씩 분배
+            for (let i = 0; i < 4; i++) {
+                state.playerHand.push(drawCard(false));
+                state.aiHand.push(drawCard(false));
+            }
+
+            setStatus(`초기 카드 [${initialCard.rankLabel}]가 보드에 배치되었습니다. 당신의 턴입니다!`);
+            renderAll();
+        }
+
+        /* ==========================================================================
+           포르타우 핵심 점수 및 유효성 계산 엔진
+           ========================================================================== */
+        // 특정 슬롯(slotIdx)에 카드를 놓았을 때 얻는 점수 계산 (2, 4, 7)
+        function calculatePlacementScore(board, slotIdx) {
+            // 왼쪽으로 가장 가까운 카드 거리 탐색
+            let leftDist = null;
+            for (let i = slotIdx - 1; i >= 0; i--) {
+                if (board[i] !== null) {
+                    leftDist = slotIdx - i;
+                    break;
+                }
+            }
+
+            // 오른쪽으로 가장 가까운 카드 거리 탐색
+            let rightDist = null;
+            for (let i = slotIdx + 1; i < 13; i++) {
+                if (board[i] !== null) {
+                    rightDist = i - slotIdx;
+                    break;
+                }
+            }
+
+            // 한쪽이라도 카드가 없으면 사이에 낀 것이 아님 -> 2점
+            if (leftDist === null || rightDist === null) {
+                return 2;
+            }
+            // 양쪽 카드 사이에 있고 거리가 정확히 같음 -> 7점
+            if (leftDist === rightDist) {
+                return 7;
+            }
+            // 양쪽 카드 사이에 있으나 거리가 다름 -> 4점
+            return 4;
+        }
+
+        // 특정 카드가 보드의 어느 슬롯에 놓일 수 있는지 반환
+        // 반환 형식: [{ slotIdx, type: 'place' | 'steal', score }]
+        function getValidMovesForCard(board, card) {
+            const moves = [];
+            if (!card) return moves;
+
+            if (card.isJoker) {
+                // 조커는 비어있는 모든 슬롯에 배치 가능
+                for (let i = 0; i < 13; i++) {
+                    if (board[i] === null) {
+                        moves.push({
+                            slotIdx: i,
+                            type: 'place',
+                            score: calculatePlacementScore(board, i)
+                        });
+                    }
+                }
+            } else {
+                const targetSlot = card.rankIndex;
+                const existing = board[targetSlot];
+                if (existing === null) {
+                    // 빈 슬롯이면 배치 및 점수 획득
+                    moves.push({
+                        slotIdx: targetSlot,
+                        type: 'place',
+                        score: calculatePlacementScore(board, targetSlot)
+                    });
+                } else if (existing.isJoker) {
+                    // 해당 슬롯에 조커가 놓여있다면 조커 탈취! (점수 0점)
+                    moves.push({
+                        slotIdx: targetSlot,
+                        type: 'steal',
+                        score: 0
+                    });
+                }
+            }
+            return moves;
+        }
+
+        // 손패 전체 중 낼 수 있는 수가 하나라도 있는지 확인
+        function hasAnyValidMove(board, hand) {
+            return hand.some(card => getValidMovesForCard(board, card).length > 0);
+        }
+
+        /* ==========================================================================
+           플레이어 액션 핸들러
+           ========================================================================== */
+        function selectHandCard(index) {
+            if (state.turn !== 'player' || state.gameOver) return;
+            if (state.selectedCardIndex === index) {
+                state.selectedCardIndex = null;
+            } else {
+                state.selectedCardIndex = index;
+            }
+            renderAll();
+        }
+
+        function handleSlotClick(slotIdx) {
+            if (state.turn !== 'player' || state.gameOver) return;
+            if (state.selectedCardIndex === null) {
+                setStatus('먼저 아래 손패에서 낼 카드를 선택해 주세요.');
+                return;
+            }
+
+            const card = state.playerHand[state.selectedCardIndex];
+            const validMoves = getValidMovesForCard(state.board, card);
+            const move = validMoves.find(m => m.slotIdx === slotIdx);
+
+            if (!move) {
+                setStatus('선택한 카드는 해당 슬롯에 놓을 수 없습니다.');
+                return;
+            }
+
+            executeMove('player', state.selectedCardIndex, move);
+        }
+
+        // 카드 배치 또는 조커 탈취 실행
+        function executeMove(who, handIndex, move) {
+            const hand = who === 'player' ? state.playerHand : state.aiHand;
+            const playedCard = hand.splice(handIndex, 1)[0];
+
+            // 턴 종료 시 기존 카드들의 justDrawn 플래그 초기화
+            hand.forEach(c => c.justDrawn = false);
+
+            if (move.type === 'place') {
+                state.board[move.slotIdx] = {
+                    ...playedCard,
+                    owner: who
+                };
+                if (who === 'player') {
+                    state.playerScore += move.score;
+                } else {
+                    state.aiScore += move.score;
+                }
+                showScorePopup(move.slotIdx, `+${move.score}`, move.score === 7 ? 'text-amber-300' : (move.score === 4 ? 'text-sky-300' : 'text-white'));
+                setStatus(`${who === 'player' ? '텐노' : '하우스'}가 [${RANKS[move.slotIdx]}] 슬롯에 ${playedCard.rankLabel} 배치 (+${move.score}점)`);
+            } else if (move.type === 'steal') {
+                // 보드 위의 조커를 회수하고 내 카드를 배치
+                const stolenJoker = state.board[move.slotIdx];
+                stolenJoker.justDrawn = false;
+                state.board[move.slotIdx] = {
+                    ...playedCard,
+                    owner: who
+                };
+                // 조커를 손패에 추가 (이 경우 덱에서 새 카드를 뽑지 않고 조커로 손패 4장 유지)
+                hand.push(stolenJoker);
+                showScorePopup(move.slotIdx, `JOKER 탈취!`, 'text-rose-400');
+                setStatus(`${who === 'player' ? '텐노' : '하우스'}가 [${RANKS[move.slotIdx]}] 슬롯의 조커를 탈취했습니다!`);
+            }
+
+            // 배치 액션이었을 경우 덱에서 1장 보충
+            if (move.type === 'place') {
+                const nextCard = drawCard(false);
+                if (nextCard) hand.push(nextCard);
+            }
+
+            state.selectedCardIndex = null;
+            renderAll();
+
+            // 게임 종료 체크 (13슬롯 모두 채워짐)
+            if (checkGameOver()) return;
+
+            // 턴 교대
+            if (who === 'player') {
+                state.turn = 'ai';
+                renderAll();
+                setTimeout(runAiTurn, 900);
+            } else {
+                state.turn = 'player';
+                renderAll();
+            }
+        }
+
+        // 1장 교환 (-1점, 최대 4회)
+        function swapSelectedCard() {
+            if (state.turn !== 'player' || state.gameOver) return;
+            if (state.selectedCardIndex === null) return;
+            if (state.swapsRemaining <= 0) {
+                setStatus('이번 판의 카드 교환 횟수(4회)를 모두 사용했습니다.');
+                return;
+            }
+            if (state.deck.length === 0) {
+                setStatus('덱에 남은 카드가 없어 교환할 수 없습니다.');
+                return;
+            }
+
+            const card = state.playerHand[state.selectedCardIndex];
+            if (card.justDrawn) {
+                setStatus('방금 교환으로 뽑은 카드는 이번 턴에 다시 교환할 수 없습니다.');
+                return;
+            }
+
+            // 점수 1점 차감 및 새 카드 드로우
+            state.playerScore -= 1;
+            state.swapsRemaining -= 1;
+
+            const newCard = drawCard(true);
+            // 기존 카드는 덱 맨 아래로 되돌려 셔플
+            card.justDrawn = false;
+            state.deck.unshift(card);
+            state.deck = shuffle(state.deck);
+
+            state.playerHand[state.selectedCardIndex] = newCard;
+            state.selectedCardIndex = null;
+
+            setStatus(`카드를 1장 교환했습니다 (-1점). 남은 교환: ${state.swapsRemaining}회`);
+            renderAll();
+        }
+
+        // 낼 카드가 전혀 없을 때 전체 버리기
+        function discardAllHand() {
+            if (state.turn !== 'player' || state.gameOver) return;
+            if (hasAnyValidMove(state.board, state.playerHand)) {
+                setStatus('낼 수 있는 카드가 있을 때는 전체 버리기를 사용할 수 없습니다.');
+                return;
+            }
+
+            // 현재 손패를 덱에 넣고 섞은 뒤 최대 4장 새로 뽑기
+            const oldCards = state.playerHand.splice(0, state.playerHand.length);
+            oldCards.forEach(c => {
+                c.justDrawn = false;
+                state.deck.push(c);
+            });
+            state.deck = shuffle(state.deck);
+
+            for (let i = 0; i < 4; i++) {
+                const c = drawCard(false);
+                if (c) state.playerHand.push(c);
+            }
+
+            state.selectedCardIndex = null;
+            setStatus('낼 수 있는 카드가 없어 패를 모두 버리고 새로 받았습니다. 턴이 넘어갑니다.');
+            state.turn = 'ai';
+            renderAll();
+            setTimeout(runAiTurn, 1000);
+        }
+
+        /* ==========================================================================
+           AI (하우스) 의사결정 로직
+           ========================================================================== */
+        function runAiTurn() {
+            if (state.gameOver || state.turn !== 'ai') return;
+
+            const difficulty = document.getElementById('ai-difficulty').value;
+            let allPossibleMoves = [];
+
+            state.aiHand.forEach((card, handIdx) => {
+                const moves = getValidMovesForCard(state.board, card);
+                moves.forEach(m => {
+                    allPossibleMoves.push({ handIdx, card, move: m });
+                });
+            });
+
+            // 낼 수 있는 카드가 전혀 없는 경우 전체 버리기
+            if (allPossibleMoves.length === 0) {
+                const oldCards = state.aiHand.splice(0, state.aiHand.length);
+                oldCards.forEach(c => {
+                    c.justDrawn = false;
+                    state.deck.push(c);
+                });
+                state.deck = shuffle(state.deck);
+                for (let i = 0; i < 4; i++) {
+                    const c = drawCard(false);
+                    if (c) state.aiHand.push(c);
+                }
+                setStatus('하우스가 낼 카드가 없어 패를 통째로 교체했습니다. 당신의 턴입니다!');
+                state.turn = 'player';
+                renderAll();
+                return;
+            }
+
+            // 수 평가 함수 (전략적 가중치 적용)
+            allPossibleMoves.forEach(item => {
+                let evalScore = item.move.score * 10;
+
+                // 조커 탈취는 매우 높은 가치 부여
+                if (item.move.type === 'steal') {
+                    evalScore = 65;
+                }
+
+                // 조커를 아끼는 로직 (2점짜리 빈칸에 조커 낭비 방지)
+                if (item.card.isJoker && item.move.score < 7) {
+                    evalScore -= 25;
+                }
+
+                // 숙련된 승부사 난이도: 다음 턴에 상대에게 7점 각을 열어주는지 시뮬레이션
+                if (difficulty === 'hard' && item.move.type === 'place') {
+                    const simBoard = [...state.board];
+                    simBoard[item.move.slotIdx] = { ...item.card, owner: 'ai' };
+                    let opensSevenForOpponent = false;
+
+                    for (let s = 0; s < 13; s++) {
+                        if (simBoard[s] === null && calculatePlacementScore(simBoard, s) === 7) {
+                            opensSevenForOpponent = true;
+                            break;
+                        }
+                    }
+                    if (opensSevenForOpponent) {
+                        evalScore -= 22; // 상대에게 7점 자리가 열리면 페널티
+                    }
+                }
+
+                // 약간의 무작위성 추가
+                item.evalScore = evalScore + (Math.random() * 4);
+            });
+
+            allPossibleMoves.sort((a, b) => b.evalScore - a.evalScore);
+            const chosen = allPossibleMoves[0];
+            executeMove('ai', chosen.handIdx, chosen.move);
+        }
+
+        /* ==========================================================================
+           게임 종료 및 UI 렌더링
+           ========================================================================== */
+        function checkGameOver() {
+            const isFull = state.board.every(slot => slot !== null);
+            if (!isFull) return false;
+
+            state.gameOver = true;
+            const modal = document.getElementById('game-over-modal');
+            const title = document.getElementById('result-title');
+            const desc = document.getElementById('result-desc');
+            const icon = document.getElementById('result-icon');
+
+            document.getElementById('final-player-score').textContent = state.playerScore;
+            document.getElementById('final-ai-score').textContent = state.aiScore;
+
+            if (state.playerScore > state.aiScore) {
+                icon.textContent = '🏆';
+                title.textContent = 'VICTORY';
+                desc.textContent = `훌륭한 수읽기입니다! ${state.playerScore - state.aiScore}점 차이로 하우스를 꺾었습니다.`;
+            } else if (state.playerScore < state.aiScore) {
+                icon.textContent = '💀';
+                title.textContent = 'DEFEAT';
+                desc.textContent = `아쉽네요. 하우스에게 ${state.aiScore - state.playerScore}점 차이로 패배했습니다.`;
+            } else {
+                icon.textContent = '⚖️';
+                title.textContent = 'DRAW';
+                desc.textContent = '팽팽한 접전 끝에 무승부로 끝났습니다.';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            return true;
+        }
+
+        function setStatus(msg) {
+            document.getElementById('status-banner').textContent = msg;
+        }
+
+        function toggleRulesModal(show) {
+            const modal = document.getElementById('rules-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function showScorePopup(slotIdx, text, colorClass) {
+            const slotEl = document.getElementById(`board-slot-${slotIdx}`);
+            if (!slotEl) return;
+
+            const popup = document.createElement('div');
+            popup.className = `score-popup absolute -top-4 left-1/2 -translate-x-1/2 font-extrabold text-sm sm:text-base whitespace-nowrap z-20 drop-shadow-md ${colorClass}`;
+            popup.textContent = text;
+            slotEl.appendChild(popup);
+
+            setTimeout(() => {
+                if (popup.parentNode) popup.parentNode.removeChild(popup);
+            }, 1200);
+        }
+
+        function renderAll() {
+            // 점수 및 덱 카운트 업데이트
+            document.getElementById('player-score').textContent = state.playerScore;
+            document.getElementById('ai-score').textContent = state.aiScore;
+            document.getElementById('deck-count').textContent = state.deck.length;
+
+            // 턴 배지 업데이트
+            const turnBadge = document.getElementById('turn-badge');
+            if (state.turn === 'player') {
+                turnBadge.textContent = '내 턴 (TENNO)';
+                turnBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/50 mb-1';
+            } else {
+                turnBadge.textContent = '하우스 사고 중...';
+                turnBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/50 mb-1';
+            }
+
+            // 현재 선택된 카드의 유효 이동 경로 계산
+            let validMoves = [];
+            if (state.turn === 'player' && state.selectedCardIndex !== null) {
+                validMoves = getValidMovesForCard(state.board, state.playerHand[state.selectedCardIndex]);
+            }
+
+            // 13슬롯 보드 렌더링
+            const boardGrid = document.getElementById('board-grid');
+            boardGrid.innerHTML = '';
+
+            for (let i = 0; i < 13; i++) {
+                const slotCard = state.board[i];
+                const moveInfo = validMoves.find(m => m.slotIdx === i);
+
+                const slotDiv = document.createElement('div');
+                slotDiv.id = `board-slot-${i}`;
+                slotDiv.onclick = () => handleSlotClick(i);
+
+                let highlightClass = 'border-slate-700/80 bg-slate-950/60';
+                let badgeHtml = '';
+
+                if (moveInfo) {
+                    slotDiv.style.cursor = 'pointer';
+                    if (moveInfo.type === 'steal') {
+                        highlightClass = 'slot-highlight-steal';
+                        badgeHtml = `<span class="mt-1 px-1 py-0.5 rounded bg-rose-600 text-white text-[9px] sm:text-[10px] font-bold">탈취!</span>`;
+                    } else if (moveInfo.score === 7) {
+                        highlightClass = 'slot-highlight-7';
+                        badgeHtml = `<span class="mt-1 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-extrabold">+7</span>`;
+                    } else if (moveInfo.score === 4) {
+                        highlightClass = 'slot-highlight-4';
+                        badgeHtml = `<span class="mt-1 px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 text-[10px] font-extrabold">+4</span>`;
+                    } else {
+                        highlightClass = 'slot-highlight-2';
+                        badgeHtml = `<span class="mt-1 px-1.5 py-0.5 rounded bg-stone-400 text-slate-950 text-[10px] font-extrabold">+2</span>`;
+                    }
+                }
+
+                slotDiv.className = `relative h-24 sm:h-28 rounded-xl border-2 flex flex-col items-center justify-center p-1 transition-all ${highlightClass}`;
+
+                if (slotCard) {
+                    const ownerBorder = slotCard.owner === 'player' ? 'ring-1 ring-amber-400/50' : (slotCard.owner === 'ai' ? 'ring-1 ring-rose-400/50' : '');
+                    slotDiv.innerHTML = `
+                        <span class="absolute top-1 left-1.5 text-[10px] font-bold text-slate-500 z-10">${RANKS[i]}</span>
+                        <div class="w-full h-full rounded-lg bg-gradient-to-b from-slate-800 to-slate-900 border border-slate-600/70 flex flex-col items-center justify-center ${ownerBorder}">
+                            <span class="text-sm sm:text-base font-extrabold ${slotCard.isJoker ? 'text-amber-300' : 'text-white'}">${slotCard.isJoker ? 'JKR' : slotCard.rankLabel}</span>
+                            <span class="text-base sm:text-lg ${slotCard.suit.color}">${slotCard.suit.symbol}</span>
+                        </div>
+                        ${moveInfo && moveInfo.type === 'steal' ? `<div class="absolute inset-0 flex items-center justify-center bg-rose-950/75 rounded-xl z-20"><span class="text-[10px] sm:text-xs font-bold text-rose-200 text-center leading-tight">조커<br>탈취</span></div>` : ''}
+                    `;
+                } else {
+                    slotDiv.innerHTML = `
+                        <span class="text-xs sm:text-sm font-display font-bold text-slate-500">${RANKS[i]}</span>
+                        ${badgeHtml}
+                    `;
+                }
+
+                boardGrid.appendChild(slotDiv);
+            }
+
+            // 플레이어 손패 렌더링
+            const playerHandEl = document.getElementById('player-hand');
+            playerHandEl.innerHTML = '';
+
+            state.playerHand.forEach((card, idx) => {
+                const isSelected = state.selectedCardIndex === idx;
+                const canPlayThis = getValidMovesForCard(state.board, card).length > 0;
+
+                const cardBtn = document.createElement('button');
+                cardBtn.onclick = () => selectHandCard(idx);
+                cardBtn.className = `hand-card relative w-20 sm:w-24 h-28 sm:h-32 rounded-2xl border-2 p-2.5 flex flex-col justify-between items-center card-shadow
+                    ${isSelected ? 'selected bg-slate-800 border-amber-400' : 'bg-gradient-to-b from-slate-800 to-slate-950 border-slate-700 hover:border-amber-500/60'}
+                    ${state.turn !== 'player' ? 'disabled-card opacity-75 cursor-not-allowed' : 'cursor-pointer'}`;
+
+                cardBtn.innerHTML = `
+                    <div class="w-full flex justify-between items-center">
+                        <span class="text-sm sm:text-base font-extrabold ${card.isJoker ? 'text-amber-300' : 'text-white'}">${card.isJoker ? '★' : card.rankLabel}</span>
+                        <span class="text-xs ${card.suit.color}">${card.suit.symbol}</span>
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <span class="text-2xl sm:text-3xl ${card.suit.color}">${card.suit.symbol}</span>
+                        <span class="text-[11px] font-bold mt-1 ${card.isJoker ? 'text-amber-300' : 'text-slate-300'}">${card.rankLabel}</span>
+                    </div>
+                    <div class="w-full text-center">
+                        ${canPlayThis
+                            ? '<span class="text-[10px] text-emerald-400 font-medium">배치 가능</span>'
+                            : '<span class="text-[10px] text-slate-500">슬롯 없음</span>'}
+                    </div>
+                    ${card.justDrawn ? '<span class="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-indigo-600 text-[9px] text-white font-bold shadow">NEW</span>' : ''}
+                `;
+                playerHandEl.appendChild(cardBtn);
+            });
+
+            // AI 손패 앞면(오픈 핸드) 렌더링
+            const aiHandEl = document.getElementById('ai-hand');
+            aiHandEl.innerHTML = '';
+            state.aiHand.forEach((card) => {
+                const canAiPlay = getValidMovesForCard(state.board, card).length > 0;
+                const aiCardEl = document.createElement('div');
+                aiCardEl.className = `w-12 sm:w-14 h-16 sm:h-20 rounded-xl bg-gradient-to-b from-slate-800 to-slate-950 border ${canAiPlay ? 'border-rose-500/60' : 'border-slate-700/70 opacity-60'} p-1.5 flex flex-col justify-between items-center shadow-md`;
+                aiCardEl.innerHTML = `
+                    <div class="w-full flex justify-between items-center leading-none">
+                        <span class="text-[11px] sm:text-xs font-extrabold ${card.isJoker ? 'text-amber-300' : 'text-white'}">${card.isJoker ? '★' : card.rankLabel}</span>
+                        <span class="text-[10px] ${card.suit.color}">${card.suit.symbol}</span>
+                    </div>
+                    <span class="text-base sm:text-lg ${card.suit.color} leading-none">${card.suit.symbol}</span>
+                    <span class="text-[9px] font-bold ${card.isJoker ? 'text-amber-300' : 'text-slate-400'} leading-none">${card.isJoker ? 'JKR' : card.rankLabel}</span>
+                `;
+                aiHandEl.appendChild(aiCardEl);
+            });
+
+            // 액션 버튼 활성화 상태 업데이트
+            const btnSwapOne = document.getElementById('btn-swap-one');
+            const swapBadge = document.getElementById('swap-count-badge');
+            swapBadge.textContent = `${state.swapsRemaining}회 남음`;
+
+            const selectedCard = state.selectedCardIndex !== null ? state.playerHand[state.selectedCardIndex] : null;
+            btnSwapOne.disabled = !(
+                state.turn === 'player' &&
+                !state.gameOver &&
+                selectedCard !== null &&
+                !selectedCard.justDrawn &&
+                state.swapsRemaining > 0 &&
+                state.deck.length > 0
+            );
+
+            const btnDiscardAll = document.getElementById('btn-discard-all');
+            const anyMoveAvailable = hasAnyValidMove(state.board, state.playerHand);
+            btnDiscardAll.disabled = !(state.turn === 'player' && !state.gameOver && !anyMoveAvailable);
+        }
+
+        // 초기 실행
+        window.onload = resetGame;
+    </script>
+</body>
+</html>
